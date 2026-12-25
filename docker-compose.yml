@@ -1,0 +1,22 @@
+# Two app instances sharing Postgres and Redis: http://localhost:3001 and http://localhost:3002
+x-app: &app
+  build: .
+  environment: &env
+    DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: local-only-secret
+    ADMIN_EMAIL: admin@example.com
+    ADMIN_PASSWORD: local-admin-pass
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+services:
+  app1: { <<: *app, ports: ["3001:3000"] }
+  app2: { <<: *app, ports: ["3002:3000"] }
+  redis: { image: "redis:7-alpine" }
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: postgres }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 20 }
