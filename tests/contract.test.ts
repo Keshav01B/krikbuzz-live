@@ -87,6 +87,12 @@ describe('live feed', () => {
     const all = (await call('GET', '/api/matches/demo/balls')).body.balls as Ball[];
     expect(all.every((b) => b.commentary)).toBe(true);
   });
+  it('repairs commentary lost in a crash', async () => {
+    await app.db.query('UPDATE balls SET commentary = NULL WHERE seq = 2');
+    await app.live.sweep(-1);
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await call('GET', '/api/matches/demo/balls?since=1')).body.balls[0].commentary).toBeTruthy();
+  });
   it('allocates seq without gaps under parallel requests', async () => {
     const before = (await state()).match.lastSeq;
     const out = await Promise.all(Array.from({ length: 10 }, () => simulate()));

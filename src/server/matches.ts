@@ -145,6 +145,12 @@ export class Matches {
     await this.db.query('UPDATE balls SET commentary = $3, commentary_source = $4 WHERE match_id = $1 AND seq = $2', [id, seq, text, source]);
   }
 
+  async withoutCommentary(olderThanSeconds: number) {
+    return (await this.db.query<BallRow>(
+      `SELECT ${BALL_COLUMNS} FROM balls WHERE commentary IS NULL AND created_at < now() - $1 * interval '1 second' ORDER BY seq LIMIT 30`,
+      [olderThanSeconds])).map(toBall);
+  }
+
   /** Lease that lets exactly one instance drive the clock. If that instance dies, another takes over in seconds. */
   async holdTicker(id: string, instance: string, ttlMs: number): Promise<boolean> {
     const rows = await this.db.query(

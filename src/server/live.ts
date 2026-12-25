@@ -14,6 +14,7 @@ import type { Forced } from './sim/engine.js';
 export class Live {
   private commentator: Commentator;
   private timer?: NodeJS.Timeout;
+  private sweeper?: NodeJS.Timeout;
   private stopped = false;
   private leaderboardDue = new Set<string>();
 
@@ -79,7 +80,13 @@ export class Live {
       if (!this.stopped) this.timer = setTimeout(tick, due - Date.now());
     };
     void tick();
+    this.sweeper = setInterval(() => this.background('sweep', () => this.sweep()), 30_000);
   }
 
-  stop() { this.stopped = true; clearTimeout(this.timer); }
+  /** Balls whose commentary was lost when an instance stopped mid-queue get their line here. */
+  async sweep(olderThanSeconds = 60) {
+    for (const ball of await this.matches.withoutCommentary(olderThanSeconds)) this.commentator.add(ball);
+  }
+
+  stop() { this.stopped = true; clearTimeout(this.timer); clearInterval(this.sweeper); }
 }

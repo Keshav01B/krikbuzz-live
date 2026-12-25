@@ -61,7 +61,7 @@ export class Hub {
     try { match = await this.matches.get(matchId); } catch { return ws.close(4404, 'No such match'); }
 
     let since = rawSince === null ? match.last_seq : Number(rawSince);
-    this.send(client, { type: 'hello', matchId, lastSeq: match.last_seq });
+    this.send(client, { type: 'hello', matchId, lastSeq: match.last_seq, now: Date.now() });
     if (since > match.last_seq) { // the client remembers a match this database has never seen
       this.send(client, { type: 'reset', lastSeq: match.last_seq });
       since = match.last_seq;
