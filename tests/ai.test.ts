@@ -73,6 +73,9 @@ describe('commentary', () => {
   it('keeps only name-free, number-free lines for reuse', () => {
     expect(toTemplate(`${four.striker} drives ${four.bowler} for four`, four)).toBe('{striker} drives {bowler} for four');
     expect(toTemplate(`${four.striker} moves the score to 4`, four)).toBeNull();
+    expect(toTemplate(`${four.striker} hits another boundary`, four)).toBeNull();
+    expect(toTemplate(`${wicket.bowler} bowls ${wicket.striker} to end the innings`, wicket)).toBeNull();
+    expect(isGrounded(`${wicket.bowler} bowls ${wicket.striker} to end the innings`, wicket)).toBe(false);
   });
   it('uses the AI line when valid and falls back when the AI invents something', async () => {
     const saved: Record<number, string[]> = {};
@@ -138,6 +141,7 @@ describe('innings summary', () => {
   it('keeps a grounded AI summary and replaces one with an invented number', async () => {
     const good = { summary: `Jaipur Jharokhas made 17/1.`, highlights: ['Rathore made 12', 'One wicket fell', 'A lively first over'] };
     expect((await summarise(card, null, fakeLlm(() => good))).source).toBe('ai');
+    expect((await summarise(card, null, fakeLlm(() => ({ ...good, summary: 'Jaipur Jharokhas chased 17/1.' })))).source).toBe('template');
     const bad = await summarise(card, null, fakeLlm(() => ({ ...good, summary: 'They made 203.' })));
     expect(bad.source).toBe('template');
     expect(bad.highlights).toHaveLength(3);

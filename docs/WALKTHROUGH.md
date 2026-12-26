@@ -35,7 +35,7 @@ If Redis loses or reorders a message, `onBall` sees that `seq` jumped and fills 
 
 **Commentary** (`ai/commentary.ts`): here the model does write prose, so it is checked. `isGrounded` rejects a line if it has any number, digit or word, that is not in that ball's data; if it calls a non-six a six; if it announces a wicket that did not fall; or if it names neither player. A rejected line is replaced.
 
-**Summaries** (`ai/summary.ts`): the same number check against the scorecard facts.
+**Summaries** (`ai/summary.ts`): the same number check against the scorecard facts. The live site once wrote that the side batting first "chased" its total: every number was right and the story was wrong. So the facts now state each side's role, and a first-innings summary that mentions a chase is replaced.
 
 Limit to be honest about: these checks catch wrong numbers and wrong outcomes, not a wrong adjective.
 

@@ -14,6 +14,7 @@ export function ballFacts(b: Ball) {
     score: `${b.score.runs}/${b.score.wickets}`,
     ...(b.target && { target: b.target }),
     ...(b.overComplete && { overRuns: b.overRuns }),
+    ...(b.inningsComplete && { inningsOver: true }),
   };
 }
 
@@ -31,6 +32,7 @@ export function isGrounded(line: unknown, b: Ball): line is string {
   const lower = line.toLowerCase();
   if (!b.isWicket && /\b(out|wicket|bowled|caught|lbw|stumped|dismissed|gone|departs|goes for|walks back)\b/.test(lower)) return false;
   if (b.isWicket && /\bnot out\b|\bsurvives?\b/.test(lower)) return false;
+  if (!b.inningsComplete && /\b(innings|all out)\b/.test(lower)) return false;
   if (b.runsBat !== 6 && /\bsix\b|\bmaximum\b/.test(lower)) return false;
   if (b.runsBat !== 4 && b.extras < 4 && /\bfour\b/.test(lower)) return false;
   if (b.runsBat < 4 && b.extras < 4 && /\bboundary\b/.test(lower)) return false;
@@ -45,13 +47,17 @@ export const signature = (b: Ball) => [b.runsBat, b.extraType ?? '-', b.extras, 
 const fill = (template: string, b: Ball) =>
   template.replaceAll('{striker}', b.striker).replaceAll('{bowler}', b.bowler).replaceAll('{fielder}', b.fielder ?? '');
 
+/** Words that were true of one moment in one match, so a line with them must not be used again. */
+const ONE_TIME = /\b(innings|match|game|first|last|final\w*|another|again|more|next|end\w*|start\w*|begin\w*|open\w*|finish\w*|partnership|hat-?trick|now|still|score|target|over|shuru|khatam|pehl\w*|aakhri|phir|fir|dusr\w*|lagatar|ek aur)\b/i;
+export const isReusable = (line: string) => !ONE_TIME.test(line);
+
 /** Turns an accepted line into a reusable one, or null if it mentions anything specific to that ball. */
 export function toTemplate(line: string, b: Ball): string | null {
   let t = line;
   const swaps = [[b.striker, '{striker}'], [b.bowler, '{bowler}'], [b.fielder, '{fielder}']] as const;
   for (const [name, slot] of swaps) if (name) t = t.replaceAll(name, slot);
   for (const [name, slot] of swaps) if (name) for (const part of name.split(' ')) t = t.replace(new RegExp(`\\b${part}\\b`, 'g'), slot);
-  return /\d|\{(\w+)\}\s*\{\1\}/.test(t) || /score|target|over\b/i.test(t) ? null : t;
+  return /\d|\{(\w+)\}\s*\{\1\}/.test(t) || !isReusable(t) ? null : t;
 }
 
 /** The same checks for Hinglish, with Hindi words for numbers, boundaries and wickets on top. */
@@ -162,7 +168,8 @@ export class Commentator {
       if (reusable) await this.db.query('INSERT INTO commentary_lines VALUES ($1, $2) ON CONFLICT DO NOTHING', [key, reusable]);
       return { text: line, source: 'ai' };
     }
-    const [saved] = await this.db.query<{ template: string }>('SELECT template FROM commentary_lines WHERE signature = $1 ORDER BY random() LIMIT 1', [key]);
+    const lines = await this.db.query<{ template: string }>('SELECT template FROM commentary_lines WHERE signature = $1 ORDER BY random() LIMIT 20', [key]);
+    const saved = lines.find((l) => isReusable(l.template)); // lines saved before a rule was added are checked too
     return saved ? { text: fill(saved.template, ball), source: 'ai-reuse' } : { text: fallback(ball), source: 'template' };
   }
 }
