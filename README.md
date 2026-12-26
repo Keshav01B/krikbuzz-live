@@ -2,8 +2,8 @@
 
 A live cricket match centre: ball-by-ball scoring over WebSockets, next-over predictions, fan chat, and an "Ask the match" that cannot make up a number. Commentary comes in English and Hinglish, and fans who drop off get a "What you missed" card when they return.
 
-- **Live app:** _add your link_
-- **Admin login for reviewers:** _share privately in the submission form, not here_
+- **Live app:** https://krikbuzz-live-i37g.onrender.com
+- **Admin login for reviewers:** shared in the submission form
 
 ## Run it
 
