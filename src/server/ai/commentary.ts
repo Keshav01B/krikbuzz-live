@@ -19,6 +19,8 @@ export function ballFacts(b: Ball) {
 
 const SYSTEM = `You are a lively cricket commentator. For each ball in the JSON array, write ONE line of at most 18 words, twice: "en" in English, and "hi" in Hinglish.
 Hinglish is how Indian fans talk: Hindi in Latin letters mixed with English cricket words, never Devanagari. Write it fresh, not as a translation.
+Good Hinglish: "Kya shot hai! Rathore ne seedha boundary paar pahuncha diya." "Bishnoi ki tight ball, Menon ke paas koi jawab nahi."
+Do not end lines with the score or target. Mention the score only when a wicket falls or an over ends.
 Use only facts in that ball's data. Do not add speeds, records, crowd, weather, fielding slips or any number that is not in the data.
 Name the striker or the bowler. Vary your phrasing. Reply with JSON only: {"lines":[{"seq":1,"en":"...","hi":"..."}]}`;
 
@@ -125,7 +127,7 @@ export class Commentator {
     this.busy = true;
     try {
       while (this.queue.length) {
-        const useAi = this.llm.available && this.hasAudience(this.queue[0].matchId)
+        const useAi = this.llm.available('commentary') && this.hasAudience(this.queue[0].matchId)
           && (await this.llm.callsToday('commentary')) < config.commentaryDailyCalls;
         if (useAi) await new Promise((r) => setTimeout(r, Math.max(0, this.lastCall + config.commentaryGapMs - Date.now())));
         const batch = this.queue.splice(0, 6);

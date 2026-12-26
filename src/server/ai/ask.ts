@@ -176,7 +176,7 @@ export async function ask(question: string, facts: MatchFacts, llm: Llm): Promis
   if (OUT_OF_SCOPE.test(question)) return { answer: REFUSAL, answered: false, planner: 'rules', tools: [] };
   let planner: 'ai' | 'rules' = 'rules';
   let calls: Call[] | undefined;
-  if (llm.available) {
+  if (llm.available('ask')) {
     const out = await llm.json({ feature: 'ask', system: SYSTEM(facts), user: JSON.stringify({ question }), maxTokens: 300, timeoutMs: 4000 });
     const parsed = z.array(Call).max(3).safeParse(out?.calls);
     if (parsed.success) { calls = parsed.data; planner = 'ai'; }

@@ -21,7 +21,7 @@ export const config = {
   oversPerInnings: int('OVERS_PER_INNINGS', 20),
   /** Finished games of the looping match whose balls are kept for replay. */
   retainGames: int('RETAIN_GAMES', 6),
-  commentaryGapMs: int('COMMENTARY_GAP_MS', 6000),
+  commentaryGapMs: int('COMMENTARY_GAP_MS', 15000),
   commentaryDailyCalls: int('COMMENTARY_DAILY_CALLS', 400),
   pushContact: process.env.PUSH_CONTACT ?? 'mailto:admin@example.com',
 };

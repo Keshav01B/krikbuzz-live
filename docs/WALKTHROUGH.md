@@ -41,7 +41,9 @@ Limit to be honest about: these checks catch wrong numbers and wrong outcomes, n
 
 ## 4. Why commentary is batched
 
-A ball every 2.5 s is 34,560 balls a day. Free LLM quotas are nowhere near that. So the `Commentator` sends up to six balls per call, at least 6 s apart, only while someone is watching, and up to a daily budget. Accepted lines are also saved with names swapped for placeholders, so when the budget is gone, similar balls reuse an AI-written line. The ball itself is already on screen before any of this starts.
+A ball every 2.5 s is 34,560 balls a day. Free LLM quotas are nowhere near that. So the `Commentator` sends up to six balls per call, at least 15 s apart, only while someone is watching, and up to a daily budget. Accepted lines are also saved with names swapped for placeholders, so when the budget is gone, similar balls reuse an AI-written line. The ball itself is already on screen before any of this starts.
+
+Commentary and fans do not share one quota. `Llm.providersFor` keeps Groq for Ask and chat moderation, where someone is waiting, and gives commentary the other providers.
 
 **Hinglish** comes in the same call as English, so it adds words but no extra calls. `isGroundedHi` runs the same checks plus Hindi ones: *chhakka* only for a six, *chauka* only for a four, *pachas* only if 50 is in the data. Each language is judged alone, so a rejected Hinglish line does not cost a good English one.
 

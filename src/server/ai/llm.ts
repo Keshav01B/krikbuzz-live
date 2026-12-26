@@ -28,13 +28,24 @@ export class Llm {
   }
 
   get configured() { return this.providers.length > 0; }
-  get available() { return this.providers.some((p) => p.blockedUntil < Date.now()); }
+  available(feature: string) { return this.providersFor(feature).some((p) => p.blockedUntil < Date.now()); }
+
+  /**
+   * Groq's free plan allows few calls a day, and commentary would spend them all in minutes. So Groq is kept
+   * for fans who are waiting on an answer, and commentary uses the others unless Groq is the only key.
+   */
+  private providersFor(feature: string) {
+    const groq = this.providers.filter((p) => p.name === 'groq'), rest = this.providers.filter((p) => p.name !== 'groq');
+    if (feature === 'commentary') return rest.length ? rest : groq;
+    if (feature === 'ask' || feature === 'moderation') return [...groq, ...rest];
+    return this.providers;
+  }
   get names() { return this.providers.map((p) => `${p.name}:${p.model}`); }
 
   /** Returns the parsed JSON object, or null if no provider answered in time. Callers always have a fallback. */
   async json(req: LlmRequest): Promise<any | null> {
     const deadline = Date.now() + req.timeoutMs;
-    for (const p of this.providers) {
+    for (const p of this.providersFor(req.feature)) {
       const left = deadline - Date.now();
       if (p.blockedUntil > Date.now()) continue;
       if (left < 300) break;

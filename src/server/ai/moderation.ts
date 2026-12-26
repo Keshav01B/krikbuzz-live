@@ -29,7 +29,7 @@ Reply with JSON only: {"allow": true} or {"allow": false}`;
 
 /** The AI's verdict. If it cannot answer quickly the message passes, because the rules above have already run. */
 export async function aiBlocks(llm: Llm, text: string): Promise<boolean> {
-  if (!llm.available) return false;
+  if (!llm.available('moderation')) return false;
   const out = await llm.json({ feature: 'moderation', system: SYSTEM, user: JSON.stringify({ message: text }), maxTokens: 200, timeoutMs: 2500 });
   return out?.allow === false;
 }

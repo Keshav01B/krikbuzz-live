@@ -35,7 +35,7 @@ function fallback(f: Facts): Pick<Summary, 'summary' | 'highlights'> {
 export async function summarise(card: InningsCard, result: string | null, llm: Llm): Promise<Summary> {
   const facts = summaryFacts(card, result);
   const base = { innings: card.innings, battingTeam: card.battingTeam };
-  const out = llm.available ? await llm.json({ feature: 'summary', system: SYSTEM, user: JSON.stringify(facts), maxTokens: 700, timeoutMs: 10_000 }) : null;
+  const out = llm.available('summary') ? await llm.json({ feature: 'summary', system: SYSTEM, user: JSON.stringify(facts), maxTokens: 700, timeoutMs: 10_000 }) : null;
   const valid = typeof out?.summary === 'string' && out.summary.length <= 500 && Array.isArray(out.highlights) && out.highlights.length === 3
     && out.highlights.every((h: unknown) => typeof h === 'string' && h.length <= 160) && onlyKnownNumbers([out.summary, ...out.highlights].join(' '), facts);
   return valid ? { ...base, summary: out.summary, highlights: out.highlights, source: 'ai' } : { ...base, ...fallback(facts), source: 'template' };

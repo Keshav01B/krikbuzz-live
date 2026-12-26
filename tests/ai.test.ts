@@ -145,6 +145,18 @@ describe('innings summary', () => {
 });
 
 describe('llm client', () => {
+  it('keeps Groq for fans, not commentary, unless it is the only key', async () => {
+    const hosts = async (env: object, feature: string) => {
+      const seen: string[] = [];
+      const llm = new Llm(db, env as any, (async (u: any) => { seen.push(new URL(u).host); return new Response('quota', { status: 429 }); }) as any);
+      await llm.json({ feature, system: '', user: '', timeoutMs: 1000 });
+      return seen;
+    };
+    const both = { GEMINI_API_KEY: 'a', GROQ_API_KEY: 'b' };
+    expect(await hosts(both, 'commentary')).toEqual(['generativelanguage.googleapis.com']);
+    expect(await hosts(both, 'ask')).toEqual(['api.groq.com', 'generativelanguage.googleapis.com']);
+    expect(await hosts({ GROQ_API_KEY: 'b' }, 'commentary')).toEqual(['api.groq.com']);
+  });
   it('moves to the next provider on a quota error and rests the first', async () => {
     const seen: string[] = [];
     const llm = new Llm(db, { GEMINI_API_KEY: 'a', GROQ_API_KEY: 'b' } as any, (async (url: any) => {
