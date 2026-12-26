@@ -14,7 +14,7 @@ These are demo accounts for this app only.
 | Role | Email | Password |
 |---|---|---|
 | Test Fan | fan@krikbuzz.com | Fan01@ |
-| Admin | ADMIN-EMAIL-HERE | ADMIN-PASSWORD-HERE |
+| Admin | admin@krikbuzz.com | AdminKrikbuzz25@ |
 
 The admin account can only bowl extra balls (the "Bowl now" buttons, or `POST /api/matches/demo/simulate`).
 
