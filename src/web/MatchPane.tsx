@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { perOver, rankBowlers, type Ball, type InningsCard } from '../shared/cricket';
+import { store } from './api';
 import { useSummaries, type LiveMatch } from './useLiveMatch';
 
 /** What goes on the ball's marker: runs, W, or the extra. */
@@ -61,13 +62,41 @@ export function Scoreboard({ live }: { live: LiveMatch }) {
   );
 }
 
+const LANGUAGES = { en: 'English', hi: 'Hinglish' } as const;
+type Language = keyof typeof LANGUAGES;
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function MissedCard({ live }: { live: LiveMatch }) {
+  const m = live.missed;
+  if (!m) return null;
+  return (
+    <section className="missed" role="status" aria-label="What you missed">
+      <h2>You missed {count(m.balls, 'ball')}</h2>
+      <ul>
+        {m.innings.map((i, n) => <li key={n}><b>{i.team}</b> {count(i.runs, 'run')}, {count(i.wickets, 'wicket')}</li>)}
+        {m.out.length > 0 && <li>Out: {m.out.slice(-4).join(', ')}{m.out.length > 4 && ` and ${m.out.length - 4} more`}</li>}
+        {m.milestones.map((t) => <li key={t}>{t}</li>)}
+        {m.result && <li>{m.result}</li>}
+      </ul>
+      <button onClick={live.dismissMissed}>Got it</button>
+    </section>
+  );
+}
+
 function Feed({ balls }: { balls: Ball[] }) {
   const [shown, setShown] = useState(4);
+  const [language, setLanguage] = useState<Language>(() => (store.get('language') === 'hi' ? 'hi' : 'en'));
+  const choose = (l: Language) => { setLanguage(l); store.set('language', l); };
   const overs = new Map<string, Ball[]>();
   for (const b of balls) { const k = `${b.innings}-${b.over}`; overs.set(k, [...(overs.get(k) ?? []), b]); }
   const groups = [...overs.values()].reverse();
   return (
     <div className="feed">
+      <div className="language" role="group" aria-label="Commentary language">
+        <span>Commentary</span>
+        {(Object.keys(LANGUAGES) as Language[]).map((l) => <button key={l} aria-pressed={language === l} onClick={() => choose(l)}>{LANGUAGES[l]}</button>)}
+      </div>
       {groups.slice(0, shown).map((group) => {
         const end = group[group.length - 1];
         return (
@@ -78,7 +107,7 @@ function Feed({ balls }: { balls: Ball[] }) {
                 <li key={b.seq} className={`ball ${b.isWicket ? 'is-wicket' : ''}`}>
                   <span className="ball-no">{b.over}.{b.ball}</span>
                   <Marker ball={b} />
-                  <p><span className="ball-who">{b.bowler} to {b.striker}</span>{b.commentary && <span className="ball-text">{b.commentary}</span>}</p>
+                  <p><span className="ball-who">{b.bowler} to {b.striker}</span>{(language === 'hi' ? b.commentaryHi : b.commentary) && <span className="ball-text" lang={language === 'hi' ? 'hi-Latn' : undefined}>{language === 'hi' ? b.commentaryHi : b.commentary}</span>}</p>
                 </li>
               ))}
             </ol>

@@ -85,7 +85,7 @@ describe('live feed', () => {
   it('gives every ball a line of commentary', async () => {
     await new Promise((r) => setTimeout(r, 200));
     const all = (await call('GET', '/api/matches/demo/balls')).body.balls as Ball[];
-    expect(all.every((b) => b.commentary)).toBe(true);
+    expect(all.every((b) => b.commentary && b.commentaryHi)).toBe(true);
   });
   it('repairs commentary lost in a crash', async () => {
     await app.db.query('UPDATE balls SET commentary = NULL WHERE seq = 2');
@@ -150,6 +150,9 @@ describe('predictions', () => {
     expect((await predict(d, '11+')).status).toBe(201);
     expect((await predict(b, '6-10')).status).toBe(201);
     expect((await predict(c, '0-5')).status).toBe(201);
+    const { poll } = (await call('GET', `/api/matches/demo/predictions/poll?innings=${next.innings}&over=${next.over}`)).body;
+    expect(poll.total).toBe(4);
+    expect(poll.counts['6-10']).toBe(1);
     await simulate({ outcome: 'four' });
     expect((await predict(await newFan(), '11+')).body.code).toBe('over_locked');
     await simulate({ outcome: 'four', balls: 5 });

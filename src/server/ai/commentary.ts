@@ -1,4 +1,4 @@
-import type { Ball, CommentarySource } from '../../shared/cricket.js';
+import type { Ball, CommentaryLine } from '../../shared/cricket.js';
 import { config } from '../config.js';
 import type { Db } from '../db.js';
 import type { Llm } from './llm.js';
@@ -17,9 +17,10 @@ export function ballFacts(b: Ball) {
   };
 }
 
-const SYSTEM = `You are a lively cricket commentator. For each ball in the JSON array, write ONE line of at most 18 words.
+const SYSTEM = `You are a lively cricket commentator. For each ball in the JSON array, write ONE line of at most 18 words, twice: "en" in English, and "hi" in Hinglish.
+Hinglish is how Indian fans talk: Hindi in Latin letters mixed with English cricket words, never Devanagari. Write it fresh, not as a translation.
 Use only facts in that ball's data. Do not add speeds, records, crowd, weather, fielding slips or any number that is not in the data.
-Name the striker or the bowler. Vary your phrasing. Reply with JSON only: {"lines":[{"seq":1,"text":"..."}]}`;
+Name the striker or the bowler. Vary your phrasing. Reply with JSON only: {"lines":[{"seq":1,"en":"...","hi":"..."}]}`;
 
 /** Rejects a line that contradicts its ball: unknown numbers, a wrong boundary, a wicket that never fell. */
 export function isGrounded(line: unknown, b: Ball): line is string {
@@ -51,6 +52,36 @@ export function toTemplate(line: string, b: Ball): string | null {
   return /\d|\{(\w+)\}\s*\{\1\}/.test(t) || /score|target|over\b/i.test(t) ? null : t;
 }
 
+/** The same checks for Hinglish, with Hindi words for numbers, boundaries and wickets on top. */
+export function isGroundedHi(line: unknown, b: Ball): line is string {
+  if (!isGrounded(line, b) || !onlyKnownNumbers(line, ballFacts(b), true) || /[^\u0000-\u024f\u2000-\u206f\u{1f000}-\u{1faff}]/u.test(line)) return false;
+  const lower = line.toLowerCase();
+  if (!b.isWicket && /\b(aa?ut|wapas|pavilion|chalte bane|giri|gir gaya|gaya kaam se)\b/.test(lower)) return false;
+  if (b.isWicket && /\b(bach gaya|bach gaye|bache)\b/.test(lower)) return false;
+  if (b.runsBat !== 6 && /\bch+akk(a|e)\b/.test(lower)) return false;
+  return b.runsBat === 4 || b.extras >= 4 || !/\bcha?[uo]w?k(a+|e)\b/.test(lower);
+}
+
+export function templateLineHi(b: Ball): string {
+  const where = b.zone ? `${b.zone} ki taraf` : '';
+  if (b.isWicket) {
+    switch (b.wicketKind) {
+      case 'caught': return `Out! ${b.striker} ka catch ${b.fielder} ne pakda, wicket ${b.bowler} ka.`;
+      case 'run out': return `Run out! ${b.fielder} ki fielding ke aage ${b.striker} crease tak nahi pahunche.`;
+      case 'stumped': return `Stumped! ${b.striker} crease se bahar, aur ${b.fielder} ne bails uda di.`;
+      case 'lbw': return `LBW! ${b.bowler} ne ${b.striker} ko pad par phansa liya.`;
+      default: return `Bowled! ${b.bowler} ne ${b.striker} ke stumps bikher diye.`;
+    }
+  }
+  if (b.extraType === 'wide') return b.extras > 1 ? `${b.bowler} ki wide, aur ball nikal gayi. Total ${b.extras} run extra.` : `${b.bowler} ki line bigdi, wide ball.`;
+  if (b.extraType === 'noball') return `${b.bowler} ki no-ball${b.runsBat ? `, ${b.striker} ne ${b.runsBat} run bhi le liye` : ''}. Agli ball free hit!`;
+  if (b.extraType) return `${b.striker} ke bat se nahi lagi, phir bhi ${b.extras} ${b.extraType === 'bye' ? 'bye' : 'leg bye'} mil gaye.`;
+  if (b.runsBat === 6) return `Chhakka! ${b.striker} ne ${b.bowler} ko ${where} uda diya!`;
+  if (b.runsBat === 4) return `Chauka! ${b.striker} ka shot ${where}, fielder dekhte reh gaye.`;
+  if (b.runsBat === 0) return `Koi run nahi. ${b.bowler} ne ${b.striker} ko baandh ke rakha hai.`;
+  return `${b.striker} ne ${where} khel kar ${b.runsBat} run le liye.`;
+}
+
 export function templateLine(b: Ball): string {
   const where = b.zone ? ` towards ${b.zone}` : '';
   if (b.isWicket) {
@@ -71,7 +102,8 @@ export function templateLine(b: Ball): string {
   return `${b.striker} plays it${where} for ${b.runsBat}.`;
 }
 
-export type SaveLine = (ball: Ball, text: string, source: CommentarySource) => Promise<void>;
+export type SaveLine = (ball: Ball, en: CommentaryLine, hi: CommentaryLine) => Promise<void>;
+interface AiLines { en?: unknown; hi?: unknown }
 
 /**
  * Runs beside the live feed, never in front of it: a ball is already on every screen when it is queued here.
@@ -97,7 +129,7 @@ export class Commentator {
           && (await this.llm.callsToday('commentary')) < config.commentaryDailyCalls;
         if (useAi) await new Promise((r) => setTimeout(r, Math.max(0, this.lastCall + config.commentaryGapMs - Date.now())));
         const batch = this.queue.splice(0, 6);
-        const lines = useAi ? await this.askAi(batch) : new Map<number, unknown>();
+        const lines = useAi ? await this.askAi(batch) : new Map<number, AiLines>();
         for (const ball of batch) await this.finish(ball, lines.get(ball.seq));
       }
     } catch (e) {
@@ -109,18 +141,26 @@ export class Commentator {
 
   private async askAi(batch: Ball[]) {
     this.lastCall = Date.now();
-    const out = await this.llm.json({ feature: 'commentary', system: SYSTEM, user: JSON.stringify(batch.map(ballFacts)), maxTokens: 900, timeoutMs: 8000 });
-    return new Map<number, unknown>(Array.isArray(out?.lines) ? out.lines.map((l: any) => [Number(l?.seq), l?.text]) : []);
+    const out = await this.llm.json({ feature: 'commentary', system: SYSTEM, user: JSON.stringify(batch.map(ballFacts)), maxTokens: 1800, timeoutMs: 10_000 });
+    return new Map<number, AiLines>(Array.isArray(out?.lines) ? out.lines.map((l: any) => [Number(l?.seq), l ?? {}]) : []);
   }
 
-  private async finish(ball: Ball, line: unknown) {
-    if (isGrounded(line, ball)) {
+  /** Each language is judged alone, so a bad Hinglish line does not cost a good English one. */
+  private async finish(ball: Ball, ai: AiLines = {}) {
+    await this.save(
+      ball,
+      await this.choose(ball, isGrounded(ai.en, ball) ? ai.en : null, signature(ball), templateLine),
+      await this.choose(ball, isGroundedHi(ai.hi, ball) ? ai.hi : null, `hi|${signature(ball)}`, templateLineHi),
+    );
+  }
+
+  private async choose(ball: Ball, line: string | null, key: string, fallback: (b: Ball) => string): Promise<CommentaryLine> {
+    if (line) {
       const reusable = toTemplate(line, ball);
-      if (reusable) await this.db.query('INSERT INTO commentary_lines VALUES ($1, $2) ON CONFLICT DO NOTHING', [signature(ball), reusable]);
-      return this.save(ball, line, 'ai');
+      if (reusable) await this.db.query('INSERT INTO commentary_lines VALUES ($1, $2) ON CONFLICT DO NOTHING', [key, reusable]);
+      return { text: line, source: 'ai' };
     }
-    const [saved] = await this.db.query<{ template: string }>(
-      'SELECT template FROM commentary_lines WHERE signature = $1 ORDER BY random() LIMIT 1', [signature(ball)]);
-    return saved ? this.save(ball, fill(saved.template, ball), 'ai-reuse') : this.save(ball, templateLine(ball), 'template');
+    const [saved] = await this.db.query<{ template: string }>('SELECT template FROM commentary_lines WHERE signature = $1 ORDER BY random() LIMIT 1', [key]);
+    return saved ? { text: fill(saved.template, ball), source: 'ai-reuse' } : { text: fallback(ball), source: 'template' };
   }
 }

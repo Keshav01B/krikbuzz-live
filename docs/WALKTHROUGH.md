@@ -27,6 +27,8 @@ A ball may turn up in both the history and the held list. `sendBall` skips any `
 
 If Redis loses or reorders a message, `onBall` sees that `seq` jumped and fills the hole from the database. If Redis is down, `watchdog` reads the database every four seconds.
 
+**"What you missed"** uses the same numbers. When the network drops, the tab is hidden or the app is closed, the browser notes the last `seq` seen. Once the missed balls are in, `missedSummary` adds up their runs, wickets and fifties. No AI is involved. It stays quiet for fewer than 4 balls, and after more than 500 on reopening the app.
+
 ## 3. How the AI is stopped from inventing stats
 
 **Ask the match** (`ai/ask.ts`): the model never writes the answer. It picks from 18 named tools, for example `{"tool":"player","player":"Rathore"}`. The choice is checked with Zod, then `runTool` computes the sentence from stored balls. No step exists at which a model could add a number. A prompt injection can at worst pick a different real statistic. Predictions, careers, weather and ball speed are refused.
@@ -41,11 +43,15 @@ Limit to be honest about: these checks catch wrong numbers and wrong outcomes, n
 
 A ball every 2.5 s is 34,560 balls a day. Free LLM quotas are nowhere near that. So the `Commentator` sends up to six balls per call, at least 6 s apart, only while someone is watching, and up to a daily budget. Accepted lines are also saved with names swapped for placeholders, so when the budget is gone, similar balls reuse an AI-written line. The ball itself is already on screen before any of this starts.
 
+**Hinglish** comes in the same call as English, so it adds words but no extra calls. `isGroundedHi` runs the same checks plus Hindi ones: *chhakka* only for a six, *chauka* only for a four, *pachas* only if 50 is in the data. Each language is judged alone, so a rejected Hinglish line does not cost a good English one.
+
 ## 5. Predictions
 
 - **One per fan per over:** a `UNIQUE` constraint, so parallel requests cannot beat it.
 - **Locking:** `predict` takes `FOR SHARE` on the row that `advance` locks `FOR UPDATE`. A prediction lands before the first ball or after it, never during. After it, `isOverOpen` says no.
 - **Scoring:** buckets are in order, so the difference in position gives 10, 3 or 0.
+
+- **Fan poll:** `Matches.poll` counts the calls for one over. The screen shows it only after you have made your own, so the crowd does not choose for you. Updates go out at most once a second for each over.
 
 ## 6. Chat
 

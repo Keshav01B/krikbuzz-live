@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildScorecard, type Ball } from '../shared/cricket';
+import { buildScorecard, missedSummary, type Ball, type Missed } from '../shared/cricket';
 import { MATCH_ID, matchApi, messageOf, store, type ChatMessage, type Leader, type MatchInfo, type Snapshot, type Summary } from './api';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 type Handler = (message: any) => void;
+
+const MISSED_MIN = 4, MISSED_MAX = 500;
 
 /** Where the next prediction goes, worked out from the last ball exactly as the server does. */
 export function nextOver(last: Ball | undefined, overs: number) {
@@ -22,17 +24,37 @@ export function useLiveMatch() {
   const [error, setError] = useState('');
   const [viewers, setViewers] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [missed, setMissed] = useState<Missed | null>(null);
   const handlers = useRef(new Set<Handler>());
 
   useEffect(() => {
-    let socket: WebSocket | null = null, timer = 0, tries = 0, closed = false, lastSeq = 0;
-    const early = new Map<number, Pick<Ball, 'commentary' | 'commentarySource'>>(); // commentary that beat its ball here
+    let socket: WebSocket | null = null, timer = 0, tries = 0, closed = false, lastSeq = 0, caughtUpAt = 0;
+    let game: Ball[] = cached.current?.balls ?? [];
+    /** Set while the fan is not looking: network gone, tab hidden, or app closed. Collects what they miss. */
+    let away: { from: number; balls: Ball[] } | null = null;
+    const early = new Map<number, Partial<Ball>>(); // commentary that beat its ball here
+
+    const leave = () => { if (lastSeq && !away) away = { from: lastSeq, balls: [] }; };
+    /** Show the card once every missed ball is in. A few balls is a blink, not an absence. */
+    const comeBack = () => {
+      if (!away || document.visibilityState === 'hidden' || !caughtUpAt || lastSeq < caughtUpAt) return;
+      if (away.balls.length >= MISSED_MIN) setMissed(missedSummary(away.balls, game));
+      away = null;
+    };
 
     const load = async () => {
       const s = await matchApi<Snapshot>('');
       if (closed) return;
       setInfo(s.match); setBalls(s.balls); setViewers(s.viewers ?? 0); setError('');
       lastSeq = s.balls.at(-1)?.seq ?? s.match.lastSeq;
+      game = s.balls;
+      // Reopening the app: the saved copy says where this fan left off.
+      const seen = cached.current?.balls.at(-1)?.seq ?? 0;
+      cached.current = null;
+      if (seen && lastSeq - seen >= MISSED_MIN && lastSeq - seen <= MISSED_MAX) {
+        const { balls: since } = await matchApi<{ balls: Ball[] }>(`/balls?since=${seen}`).catch(() => ({ balls: [] as Ball[] }));
+        if (!closed && since.length) setMissed(missedSummary(since.filter((b) => b.seq <= lastSeq), game));
+      }
     };
 
     const onBall = (b: Ball) => {
@@ -40,11 +62,16 @@ export function useLiveMatch() {
       lastSeq = b.seq;
       const ball = early.has(b.seq) ? { ...b, ...early.get(b.seq) } : b;
       early.delete(b.seq);
+      game = game.length && game[game.length - 1].game === ball.game ? [...game, ball] : [ball];
+      if (away && away.balls.length < MISSED_MAX) away.balls.push(ball);
       setBalls((old) => (old.length && old[old.length - 1].game === ball.game ? [...old, ball] : [ball]));
+      comeBack();
     };
 
     const retry = () => {
       if (closed) return;
+      caughtUpAt = 0;
+      leave();
       setConnection(navigator.onLine ? 'reconnecting' : 'offline');
       // Spread out, so a server restart is not followed by every fan reconnecting in the same instant.
       timer = window.setTimeout(connect, Math.min(8000, 500 * 2 ** tries++) * (0.5 + Math.random() / 2));
@@ -68,8 +95,9 @@ export function useLiveMatch() {
       ws.onmessage = (event) => {
         const m = JSON.parse(event.data);
         if (m.type === 'ball') onBall(m);
+        else if (m.type === 'hello') { caughtUpAt = m.lastSeq; comeBack(); }
         else if (m.type === 'commentary') {
-          const line = { commentary: m.text, commentarySource: m.source };
+          const line = { commentary: m.text, commentarySource: m.source, commentaryHi: m.textHi, commentaryHiSource: m.sourceHi };
           if (m.ballSeq > lastSeq) early.set(m.ballSeq, line);
           else setBalls((old) => old.map((b) => (b.seq === m.ballSeq ? { ...b, ...line } : b)));
         } else if (m.type === 'viewers') setViewers(m.count);
@@ -78,7 +106,11 @@ export function useLiveMatch() {
       };
     };
 
-    const wake = () => { if (document.visibilityState === 'visible' && socket?.readyState !== WebSocket.OPEN && socket?.readyState !== WebSocket.CONNECTING) { tries = 0; void connect(); } };
+    const wake = () => {
+      if (document.visibilityState === 'hidden') return leave();
+      comeBack();
+      if (document.visibilityState === 'visible' && socket?.readyState !== WebSocket.OPEN && socket?.readyState !== WebSocket.CONNECTING) { tries = 0; void connect(); }
+    };
     const drop = () => { setConnection('offline'); socket?.close(); };
     window.addEventListener('online', wake);
     window.addEventListener('offline', drop);
@@ -98,7 +130,7 @@ export function useLiveMatch() {
 
   const cards = useMemo(() => buildScorecard(balls), [balls]);
   const subscribe = useRef((h: Handler) => { handlers.current.add(h); return () => { handlers.current.delete(h); }; }).current;
-  return { info, balls, cards, connection, error, viewers, subscribe, retry: () => setAttempt((n) => n + 1) };
+  return { info, balls, cards, connection, error, viewers, missed, dismissMissed: () => setMissed(null), subscribe, retry: () => setAttempt((n) => n + 1) };
 }
 export type LiveMatch = ReturnType<typeof useLiveMatch>;
 

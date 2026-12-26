@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A live cricket match centre: ball-by-ball scoring over WebSockets, next-over predictions, fan chat, and an "Ask the match" that cannot make up a number.
+A live cricket match centre: ball-by-ball scoring over WebSockets, next-over predictions, fan chat, and an "Ask the match" that cannot make up a number. Commentary comes in English and Hinglish, and fans who drop off get a "What you missed" card when they return.
 
 - **Live app:** _add your link_
 - **Admin login for reviewers:** _share privately in the submission form, not here_
@@ -68,11 +68,12 @@ Errors are `{ "error": "message", "code": "machine_code" }`.
 | `GET /api/matches/:id/balls?since=` | anyone | Every stored ball after `since` |
 | `POST /api/matches/:id/predictions` | fan | `409` if locked or already predicted |
 | `GET /api/matches/:id/predictions/me` | fan | |
+| `GET /api/matches/:id/predictions/poll?innings=&over=` | anyone | How fans called an over |
 | `GET /api/matches/:id/leaderboard` | anyone | All-time; `?game=` for one game |
 | `GET, POST /api/matches/:id/chat` | read: anyone, post: fan | `422` abuse, `429` over 5 in 10 s |
 | `POST /api/matches/:id/ask` | anyone | `{ answer, answered, planner, tools }` |
 | `GET /api/matches/:id/summaries` | anyone | |
 | `POST /api/matches/:id/simulate` | admin | `{ balls?: 1-12, outcome?: dot, single, four, six, wicket, wide, noball }` |
-| `WS /ws?matchId=&since=` | anyone | `ball`, `commentary`, `chat`, `leaderboard`, `over_result`, `innings_summary`, `viewers` |
+| `WS /ws?matchId=&since=` | anyone | `ball`, `commentary`, `chat`, `leaderboard`, `over_result`, `innings_summary`, `viewers`, `poll` |
 
 Deploying: [docs/DEPLOY.md](docs/DEPLOY.md). How it works in depth: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).

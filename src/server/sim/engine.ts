@@ -124,7 +124,7 @@ export function bowl(s: MatchState, teams: [Team, Team], overs: number, rng: Rng
     score: { runs, wickets, legalBalls, overs: oversText(legalBalls), runRate: perOver(runs, legalBalls) },
     target: s.target, overComplete, overRuns, inningsComplete,
     result: inningsComplete && s.innings === 2 ? resultText(batting, fielding, runs, wickets, s.target!) : null,
-    commentary: null, commentarySource: null,
+    commentary: null, commentarySource: null, commentaryHi: null, commentaryHiSource: null,
   };
 
   if (inningsComplete) {

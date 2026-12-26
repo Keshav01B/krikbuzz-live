@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ask, REFUSAL, runTool, type MatchFacts } from '../src/server/ai/ask.js';
-import { ballFacts, Commentator, isGrounded, templateLine, toTemplate } from '../src/server/ai/commentary.js';
+import { ballFacts, Commentator, isGrounded, isGroundedHi, templateLine, templateLineHi, toTemplate } from '../src/server/ai/commentary.js';
 import { Llm } from '../src/server/ai/llm.js';
 import { aiBlocks, rulesBlock } from '../src/server/ai/moderation.js';
 import { numbersIn, onlyKnownNumbers } from '../src/server/ai/numbers.js';
@@ -57,19 +57,32 @@ describe('commentary', () => {
       expect(isGrounded(templateLine(b), b) || f === 'noball', `${f}: ${templateLine(b)}`).toBe(true);
     }
   });
+  it('checks Hinglish for Hindi numbers, boundaries and wickets too', () => {
+    const ok = (t: string, b: Ball) => isGroundedHi(t, b);
+    expect(ok(`Kya chauka maara ${four.striker} ne!`, four)).toBe(true);
+    expect(ok(`${four.striker} ka gagan-chumbi chhakka!`, four)).toBe(false);
+    expect(ok(`${four.striker} ne pachas pura kiya`, four)).toBe(false);
+    expect(ok(`${four.striker} pavilion ki taraf`, four)).toBe(false);
+    expect(ok(`${four.striker} ka शानदार shot`, four)).toBe(false);
+    expect(ok(`${six.striker} ne chhakka jad diya!`, six)).toBe(true);
+    expect(ok(`${wicket.bowler} ne stumps uda diye, bowled!`, wicket)).toBe(true);
+  });
+  it('has a grounded Hinglish fallback for every kind of ball', () => {
+    for (const f of ['dot', 'single', 'four', 'six', 'wicket', 'wide'] as Forced[]) { const [b] = deliver([f]); expect(isGroundedHi(templateLineHi(b), b), templateLineHi(b)).toBe(true); }
+  });
   it('keeps only name-free, number-free lines for reuse', () => {
     expect(toTemplate(`${four.striker} drives ${four.bowler} for four`, four)).toBe('{striker} drives {bowler} for four');
     expect(toTemplate(`${four.striker} moves the score to 4`, four)).toBeNull();
   });
   it('uses the AI line when valid and falls back when the AI invents something', async () => {
-    const saved: Record<number, string> = {};
+    const saved: Record<number, string[]> = {};
     let finished = () => {};
     const done = new Promise<void>((r) => { finished = r; });
-    const llm = fakeLlm((body) => ({ lines: JSON.parse(body.messages[1].content).map((b: any) => ({ seq: b.seq, text: b.seq === 1 ? `${four.striker} times it for four!` : 'He now has 9999 career runs' })) }));
-    const c = new Commentator(db, llm, async (b, _t, source) => { saved[b.seq] = source; if (Object.keys(saved).length === 2) finished(); }, () => true);
+    const llm = fakeLlm((body) => ({ lines: JSON.parse(body.messages[1].content).map((b: any) => ({ seq: b.seq, hi: `${four.striker} ka zabardast chhakka!`, en: b.seq === 1 ? `${four.striker} times it for four!` : 'He now has 9999 career runs' })) }));
+    const c = new Commentator(db, llm, async (b, en, hi) => { saved[b.seq] = [en.source, hi.source]; if (Object.keys(saved).length === 2) finished(); }, () => true);
     c.add(four); c.add(six);
     await done;
-    expect(saved).toEqual({ 1: 'ai', 2: 'template' });
+    expect(saved).toEqual({ 1: ['ai', 'template'], 2: ['template', 'ai'] });
   });
   it('sends the model nothing but the ball', () => expect(Object.keys(ballFacts(four)).sort()).toEqual(['ballInOver', 'bowler', 'hitTowards', 'runsOffBat', 'score', 'seq', 'shot', 'striker'].sort()));
 });

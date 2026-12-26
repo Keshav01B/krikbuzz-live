@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BUCKETS, type Bucket } from '../shared/cricket';
-import { matchApi, messageOf, type ChatMessage, type Prediction, type User } from './api';
+import { matchApi, messageOf, type ChatMessage, type Poll, type Prediction, type User } from './api';
 import { nextOver, useChat, useLeaders, type LiveMatch } from './useLiveMatch';
 
 export interface PanelProps { live: LiveMatch; user: User | null; onLogin: () => void }
@@ -21,17 +21,27 @@ export function Predict({ live, user, onLogin }: PanelProps) {
   useEffect(() => live.subscribe((m) => { if (m.type === 'over_result') load(); }), [user?.id]);
   useEffect(() => setError(''), [next?.over, next?.innings]);
 
+  // Shown only after your own call, so the crowd does not make it for you.
+  const [poll, setPoll] = useState<Poll | null>(null);
+  const samePoll = !!poll && !!next && poll.game === next.game && poll.innings === next.innings && poll.over === next.over;
+  useEffect(() => live.subscribe((m) => { if (m.type === 'poll') setPoll(m.poll); }), []);
+
   const picked = mine?.find((p) => sameOver(p, next));
   const choose = async (bucket: Bucket) => {
     if (!user) return onLogin();
     if (!next) return;
     setSending(bucket); setError('');
     try {
-      const { prediction } = await matchApi<{ prediction: Prediction }>('/predictions', { innings: next.innings, over: next.over, bucket });
+      const { prediction, poll: now } = await matchApi<{ prediction: Prediction; poll: Poll }>('/predictions', { innings: next.innings, over: next.over, bucket });
       setMine((m) => [prediction, ...(m ?? [])]);
+      setPoll(now);
     } catch (e) { setError(messageOf(e)); load(); }
     setSending(null);
   };
+  const pickedId = picked?.id;
+  useEffect(() => {
+    if (pickedId && next && !samePoll) matchApi<{ poll: Poll }>(`/predictions/poll?game=${next.game}&innings=${next.innings}&over=${next.over}`).then((d) => setPoll(d.poll), () => {});
+  }, [pickedId]);
   const newBatting = next && last && (next.innings !== last.innings || next.game !== last.game);
 
   return (
@@ -47,6 +57,13 @@ export function Predict({ live, user, onLogin }: PanelProps) {
               </button>
             ))}
           </div>
+          {picked && samePoll && (
+            <div className="poll">
+              <h3>How {poll.total === 1 ? '1 fan' : `${poll.total} fans`} called it</h3>
+              <ul>{BUCKETS.map((b) => { const share = poll.total ? Math.round((poll.counts[b] * 100) / poll.total) : 0; return (
+                <li key={b}><span>{b.replace('-', '–')}</span><span className="bar" aria-hidden><i style={{ width: `${share}%` }} /></span><b>{share}%</b></li>); })}</ul>
+            </div>
+          )}
           <p className="hint" role="status">
             {error || (picked ? 'Locked in. Points land when the over ends.' : next.ballsLeft === 0 ? 'Closing now: this over starts with the next ball.' : `Closes in ${next.ballsLeft} ball${next.ballsLeft === 1 ? '' : 's'}, when the over starts.`)}
           </p>
@@ -58,7 +75,7 @@ export function Predict({ live, user, onLogin }: PanelProps) {
         <>
           <h3>Your calls</h3>
           <ul className="calls">{mine.slice(0, 8).map((p) => (
-            <li key={p.id}><span>Over {p.over + 1}, innings {p.innings}</span><span>{p.bucket.replace('-', '–')}{p.actualRuns !== null && <small> went for {p.actualRuns}</small>}</span>
+            <li key={p.id}><span>Over {p.over + 1}, innings {p.innings}</span><span>{p.bucket.replace('-', '–')}{p.status === 'scored' && <small> went for {p.actualRuns}</small>}</span>
               <b className={p.points === 10 ? 'hit' : ''}>{p.status === 'pending' ? 'Waiting' : p.status === 'void' ? 'Not bowled' : `+${p.points}`}</b></li>
           ))}</ul>
         </>

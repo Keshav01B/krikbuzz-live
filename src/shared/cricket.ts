@@ -44,9 +44,13 @@ export interface Ball {
   createdAt: string;
   commentary: string | null;
   commentarySource: CommentarySource | null;
+  /** The same ball in Hinglish: Hindi in Latin letters. */
+  commentaryHi: string | null;
+  commentaryHiSource: CommentarySource | null;
 }
 
 export type CommentarySource = 'ai' | 'ai-reuse' | 'template';
+export interface CommentaryLine { text: string; source: CommentarySource }
 
 export interface BatterLine { name: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number; out: string | null }
 export interface BowlerLine { name: string; legalBalls: number; overs: string; maidens: number; runs: number; wickets: number; economy: number }
@@ -175,3 +179,27 @@ function buildInnings(balls: Ball[]): InningsCard {
 export const rankBatters = (l: BatterLine[]) => [...l].sort((a, b) => b.runs - a.runs || a.balls - b.balls);
 /** Most wickets first; fewer runs conceded breaks a tie. */
 export const rankBowlers = (l: BowlerLine[]) => [...l].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
+
+export interface Missed { balls: number; innings: { team: string; runs: number; wickets: number }[]; out: string[]; milestones: string[]; result: string | null }
+
+/** What happened in the balls a fan did not see. `game` is every ball of the current game, seen or not. */
+export function missedSummary(missed: Ball[], game: Ball[]): Missed {
+  const innings = new Map<string, Missed['innings'][number]>();
+  for (const b of missed) {
+    const key = `${b.game}-${b.innings}`;
+    const line = innings.get(key) ?? { team: b.battingTeam, runs: 0, wickets: 0 };
+    line.runs += b.runs;
+    line.wickets += b.isWicket ? 1 : 0;
+    innings.set(key, line);
+  }
+  const runsUpTo = (balls: Ball[]) => new Map(buildScorecard(balls).flatMap((c) => c.batters).map((b) => [b.name, b.runs]));
+  const before = runsUpTo(game.filter((b) => b.seq < missed[0]?.seq)), now = runsUpTo(game);
+  const milestones = [...now].flatMap(([name, runs]) => {
+    const mark = [100, 50].find((m) => runs >= m && (before.get(name) ?? 0) < m);
+    return mark ? [`${name} reached ${mark}`] : [];
+  });
+  return {
+    balls: missed.length, innings: [...innings.values()], out: missed.filter((b) => b.isWicket).map((b) => b.playerOut!), milestones,
+    result: missed.filter((b) => b.result).at(-1)?.result ?? null,
+  };
+}

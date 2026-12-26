@@ -80,11 +80,17 @@ export function createApp({ db, matches, live, hub, bus, llm, push }: Services) 
   api.post('/matches/:id/predictions', requireUser, async (req, res) => {
     const id = String(req.params.id);
     const prediction = await matches.predict(id, req.user!.id, parse(Prediction, req.body));
-    res.status(201).json({ prediction });
+    res.status(201).json({ prediction, poll: await matches.poll(id, prediction) });
     live.queueLeaderboard(id);
+    live.queuePoll(id, prediction);
   });
   api.get('/matches/:id/predictions/me', requireUser, async (req, res) => {
     res.json({ predictions: await matches.myPredictions(String(req.params.id), req.user!.id) });
+  });
+  api.get('/matches/:id/predictions/poll', async (req, res) => {
+    const p = parse(z.object({ innings: z.coerce.number().int().min(1).max(2), over: z.coerce.number().int().min(0).max(100), game: z.coerce.number().int().min(1).max(1e9).optional() }), req.query);
+    const { state } = await matches.get(req.params.id);
+    res.json({ poll: await matches.poll(req.params.id, { ...p, game: p.game ?? state.game }) });
   });
   api.get('/matches/:id/leaderboard', async (req, res) => {
     const { game } = parse(z.object({ game: z.coerce.number().int().optional() }), req.query);

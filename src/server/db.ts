@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS balls (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (match_id, seq)
 );
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_hi TEXT;
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_hi_source TEXT;
 CREATE INDEX IF NOT EXISTS balls_game ON balls (match_id, game, seq);
 CREATE TABLE IF NOT EXISTS predictions (
   id SERIAL PRIMARY KEY,

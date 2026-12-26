@@ -1,4 +1,4 @@
-import { bucketFor, buildScorecard, predictionPoints, BUCKETS, type Ball, type Bucket, type CommentarySource } from '../shared/cricket.js';
+import { bucketFor, buildScorecard, predictionPoints, BUCKETS, type Ball, type Bucket, type CommentaryLine, type CommentarySource } from '../shared/cricket.js';
 import { config } from './config.js';
 import type { Db, Queryable } from './db.js';
 import { HttpError } from './errors.js';
@@ -10,9 +10,13 @@ export interface MatchRow {
 }
 export interface LeaderboardEntry { rank: number; userId: string; name: string; points: number; correct: number; predictions: number }
 
-interface BallRow { data: Ball; commentary: string | null; commentary_source: CommentarySource | null }
-const toBall = (r: BallRow): Ball => ({ ...r.data, commentary: r.commentary, commentarySource: r.commentary_source });
-const BALL_COLUMNS = 'data, commentary, commentary_source';
+interface BallRow {
+  data: Ball; commentary: string | null; commentary_source: CommentarySource | null; commentary_hi: string | null; commentary_hi_source: CommentarySource | null;
+}
+const toBall = (r: BallRow): Ball => ({
+  ...r.data, commentary: r.commentary, commentarySource: r.commentary_source, commentaryHi: r.commentary_hi, commentaryHiSource: r.commentary_hi_source,
+});
+const BALL_COLUMNS = 'data, commentary, commentary_source, commentary_hi, commentary_hi_source';
 
 export class Matches {
   constructor(private db: Db) {}
@@ -141,8 +145,19 @@ export class Matches {
        GROUP BY u.id, u.name ORDER BY rank, MIN(p.id) LIMIT 100`, [id, game ?? null]);
   }
 
-  async setCommentary(id: string, seq: number, text: string, source: CommentarySource) {
-    await this.db.query('UPDATE balls SET commentary = $3, commentary_source = $4 WHERE match_id = $1 AND seq = $2', [id, seq, text, source]);
+  async setCommentary(id: string, seq: number, en: CommentaryLine, hi: CommentaryLine) {
+    await this.db.query(
+      'UPDATE balls SET commentary = $3, commentary_source = $4, commentary_hi = $5, commentary_hi_source = $6 WHERE match_id = $1 AND seq = $2',
+      [id, seq, en.text, en.source, hi.text, hi.source]);
+  }
+
+  /** How fans have called one over. */
+  async poll(id: string, p: { game: number; innings: number; over: number }) {
+    const rows = await this.db.query<{ bucket: Bucket; fans: number }>(
+      `SELECT bucket, COUNT(*)::int AS fans FROM predictions
+       WHERE match_id = $1 AND game = $2 AND innings = $3 AND over = $4 GROUP BY bucket`, [id, p.game, p.innings, p.over]);
+    const counts = Object.fromEntries(BUCKETS.map((b) => [b, rows.find((r) => r.bucket === b)?.fans ?? 0])) as Record<Bucket, number>;
+    return { game: p.game, innings: p.innings, over: p.over, counts, total: rows.reduce((n, r) => n + r.fans, 0) };
   }
 
   async withoutCommentary(olderThanSeconds: number) {

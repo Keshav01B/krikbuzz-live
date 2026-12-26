@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketFor, buildScorecard, oversText, perOver, predictionPoints, type Ball } from '../src/shared/cricket.js';
+import { bucketFor, buildScorecard, missedSummary, oversText, perOver, predictionPoints, type Ball } from '../src/shared/cricket.js';
 import { bowl, isOverOpen, newGame, nextOpenOver, type Forced, type MatchState } from '../src/server/sim/engine.js';
 import { DEMO_TEAMS } from '../src/server/sim/teams.js';
 
@@ -58,6 +58,18 @@ describe('deliveries', () => {
     const [card] = buildScorecard(play(['wide', 'four']));
     expect(card.batters[0]).toMatchObject({ runs: 4, balls: 1 });
     expect(card.bowlers[0]).toMatchObject({ runs: 5, legalBalls: 1 });
+  });
+});
+
+describe('what you missed', () => {
+  it('adds up runs, wickets and fifties from the unseen balls only', () => {
+    const balls = play(['six', 'six', 'six', 'six', 'six', 'six', 'single', 'six', 'six', 'six', 'wicket', 'dot']);
+    const batter = balls[0].striker, m = missedSummary(balls.slice(7), balls);
+    expect(m).toMatchObject({ balls: 5, innings: [{ runs: 18, wickets: 1 }], result: null });
+    expect(m.out).toHaveLength(1);
+    expect(missedSummary(balls.slice(11), balls).milestones).toEqual([]);
+    const solo = [...balls.slice(0, 6)].map((b) => ({ ...b, striker: batter, runsBat: 10 }));
+    expect(missedSummary(solo.slice(4), solo).milestones).toEqual([`${batter} reached 50`]);
   });
 });
 

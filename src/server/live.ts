@@ -19,9 +19,9 @@ export class Live {
   private leaderboardDue = new Set<string>();
 
   constructor(private db: Db, private matches: Matches, private bus: Bus, private hub: Hub, private llm: Llm, private push: Push) {
-    this.commentator = new Commentator(db, llm, async (ball, text, source) => {
-      await matches.setCommentary(ball.matchId, ball.seq, text, source);
-      bus.publish({ matchId: ball.matchId, message: { type: 'commentary', ballSeq: ball.seq, text, source } });
+    this.commentator = new Commentator(db, llm, async (ball, en, hi) => {
+      await matches.setCommentary(ball.matchId, ball.seq, en, hi);
+      bus.publish({ matchId: ball.matchId, message: { type: 'commentary', ballSeq: ball.seq, text: en.text, source: en.source, textHi: hi.text, sourceHi: hi.source } });
     }, (id) => hub.hasAudience(id));
   }
 
@@ -36,6 +36,18 @@ export class Live {
     if (ball.isWicket) this.background('push', () => this.push.wicket(ball));
     if (ball.inningsComplete) this.background('summary', () => this.summary(ball));
     return ball;
+  }
+
+  private pollsDue = new Set<string>();
+  /** At most one poll update a second for each over. */
+  queuePoll(matchId: string, p: { game: number; innings: number; over: number }) {
+    const key = [matchId, p.game, p.innings, p.over].join();
+    if (this.pollsDue.has(key)) return;
+    this.pollsDue.add(key);
+    setTimeout(() => {
+      this.pollsDue.delete(key);
+      if (!this.stopped) this.background('poll', async () => { this.bus.publish({ matchId, message: { type: 'poll', poll: await this.matches.poll(matchId, p) } }); });
+    }, 1000);
   }
 
   /** At most one leaderboard a second goes out, however many fans predict at once. */

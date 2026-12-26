@@ -75,7 +75,16 @@ main:focus { outline: none; }
 .marker.wicket { background: var(--leather); border-color: var(--leather); color: #fff; }
 .marker.extra { border-style: dashed; }
 
+/* What you missed: a note pinned under the board */
+.missed { background: var(--marigold); color: #201600; padding: .9rem 1rem 1rem; }
+.missed h2 { font-size: 1.5rem; }
+.missed ul { margin: .35rem 0 .75rem; }
+.missed button { background: #201600; border-color: #201600; color: #fff; }
+
 /* Feed and scorecard */
+.language { display: flex; align-items: center; gap: 6px; margin-bottom: .5rem; }
+.language span { margin-right: auto; color: var(--ink-dim); }
+.language button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--page); font-weight: 600; }
 .detail { padding: .75rem 1rem 1.5rem; }
 .views { display: flex; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
 .views button { flex: 1; border: 0; background: none; border-radius: 0; padding: .4rem .2rem; color: var(--ink-dim); border-bottom: 3px solid transparent; }
@@ -115,6 +124,11 @@ abbr { text-decoration: none; }
 .bucket small { opacity: .85; }
 .bucket:hover:enabled { border-color: var(--marigold); }
 .bucket[aria-pressed='true'] { background: var(--marigold); border-color: var(--marigold); color: #201600; opacity: 1; }
+.poll { margin-top: 1rem; }
+.poll li { display: grid; grid-template-columns: 3.2rem 1fr 3rem; align-items: center; gap: .6rem; padding: .2rem 0; }
+.poll .bar { height: .75rem; background: var(--line); }
+.poll i { display: block; height: 100%; background: var(--four); transition: width .3s; }
+.poll b { text-align: right; font-variant-numeric: tabular-nums; }
 .calls li { display: grid; grid-template-columns: 1fr auto 5.5rem; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .calls b { text-align: right; font-weight: 600; }
 .calls .hit { color: var(--four); }
@@ -173,7 +187,7 @@ dialog .hint { margin: 0; color: var(--leather); }
   .top { padding-inline: 2rem 1.5rem; }
   .board { padding: 1.5rem 2rem; }
   .detail { padding: 1rem 2rem 2rem; }
-  .admin { padding-inline: 2rem; }
+  .admin, .missed { padding-inline: 2rem; }
   .tabs { position: static; grid-area: 3 / 2; background: var(--sheet); color: var(--ink); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .tabs .for-match { display: none; }
   .tabs button { min-height: 52px; }
@@ -185,4 +199,4 @@ dialog .hint { margin: 0; color: var(--leather); }
   main > .note, main > .skeleton { grid-column: 1 / -1; }
   .chat { height: calc(100dvh - 52px - 52px - 3rem); position: sticky; top: 1.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

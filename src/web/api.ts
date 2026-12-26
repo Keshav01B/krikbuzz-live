@@ -8,6 +8,7 @@ export interface Snapshot { match: MatchInfo; scorecard: InningsCard[]; balls: B
 export interface ChatMessage { id: number; text: string; createdAt: string; userId: string; name: string }
 export interface Leader { rank: number; userId: string; name: string; points: number; correct: number; predictions: number }
 export interface Prediction { id: number; game: number; innings: number; over: number; bucket: Bucket; status: 'pending' | 'scored' | 'void'; points: number; actualRuns: number | null }
+export interface Poll { game: number; innings: number; over: number; counts: Record<Bucket, number>; total: number }
 export interface Summary { game: number; innings: number; battingTeam: string; summary: string; highlights: string[]; source: 'ai' | 'template' }
 
 export class ApiError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }

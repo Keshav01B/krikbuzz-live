@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, matchApi, messageOf, setToken, store, type Session, type User } from './api';
-import { MatchDetail, Scoreboard } from './MatchPane';
+import { MatchDetail, MissedCard, Scoreboard } from './MatchPane';
 import { Ask, Chat, Leaders, Predict } from './Panels';
 import { useLiveMatch } from './useLiveMatch';
 
@@ -46,6 +46,7 @@ export function App() {
           <>
             <div className="match-side">
               <Scoreboard live={live} />
+              <MissedCard live={live} />
               {user?.role === 'admin' && <AdminBar />}
               <div className="detail"><MatchDetail live={live} /></div>
             </div>
