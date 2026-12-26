@@ -14,7 +14,7 @@
    npm run loadtest -- https://your-app.onrender.com 50 30
    ```
    In the smoke test, `ask` should show `[ai]` and commentary should show `[ai]`. If they show `[rules]` or `[template]`, the key is missing or out of quota: the Render log has a line starting `llm`.
-6. **Submit** the link, the repository and the admin login.
+6. **Submit** the link and the repository.
 
 Render's free Postgres expires 30 days after it is created, so check the date against the judging schedule.
 
